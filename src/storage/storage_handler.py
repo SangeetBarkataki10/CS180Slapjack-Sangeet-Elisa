@@ -33,6 +33,10 @@ def _get_sheet():
     return client.open(SHEET_NAME).sheet1
 
 
+def _get_worksheet():
+    return _get_sheet()
+
+
 def verify_connection() -> dict:
     """Verify live connection to Google Sheet."""
     if not GSPREAD_AVAILABLE:
@@ -101,3 +105,104 @@ def get_leaderboard(limit: int = 10) -> list[dict]:
     ]
     board.sort(key=lambda x: x["wins"], reverse=True)
     return board[:limit]
+
+
+# Session storage helpers for worksheet-driven tests and app integration.
+COL_SESSION_ID   = 1
+COL_STATUS       = 2
+COL_CURRENT_TURN = 3
+COL_HUMAN_SIZE   = 4
+COL_CPU_SIZE     = 5
+COL_PILE_SIZE    = 6
+COL_WINNER_ID    = 7
+
+
+def _find_session_row(ws, session_id: str) -> int | None:
+    ids = ws.col_values(COL_SESSION_ID)
+    for i, val in enumerate(ids):
+        if val == session_id:
+            return i + 1
+    return None
+
+
+def save_game_state(game_state: dict) -> dict:
+    try:
+        ws = _get_worksheet()
+        ws.append_row([
+            game_state["sessionId"],
+            game_state["status"],
+            game_state["currentTurn"],
+            len(game_state["humanHand"]),
+            len(game_state["cpuHand"]),
+            len(game_state["pile"]),
+            "",
+        ])
+        return {"status": "saved"}
+    except Exception:
+        return {"status": "write_error"}
+
+
+def update_after_play(
+    session_id: str,
+    player_id: str,
+    removed_card: dict,
+    updated_pile: list[dict],
+    next_turn: str,
+    eliminated_player: str | None,
+    human_hand_size: int,
+    cpu_hand_size: int,
+) -> dict:
+    try:
+        ws = _get_worksheet()
+        row = _find_session_row(ws, session_id)
+        if row is None:
+            return {"status": "write_error"}
+
+        status = "complete" if eliminated_player else "active"
+        ws.update_cell(row, COL_STATUS, status)
+        ws.update_cell(row, COL_CURRENT_TURN, next_turn)
+        ws.update_cell(row, COL_HUMAN_SIZE, human_hand_size)
+        ws.update_cell(row, COL_CPU_SIZE, cpu_hand_size)
+        ws.update_cell(row, COL_PILE_SIZE, len(updated_pile))
+        return {"status": "saved"}
+    except Exception:
+        return {"status": "write_error"}
+
+
+def update_after_slap(slap_result: dict) -> dict:
+    try:
+        ws = _get_worksheet()
+        row = _find_session_row(ws, slap_result["sessionId"])
+        if row is None:
+            return {"status": "write_error"}
+
+        is_complete = slap_result["playerStatus"] == "eliminated"
+        status = "complete" if is_complete else "active"
+
+        ws.update_cell(row, COL_STATUS, status)
+        ws.update_cell(row, COL_HUMAN_SIZE, len(slap_result["humanHand"]))
+        ws.update_cell(row, COL_CPU_SIZE, len(slap_result["cpuHand"]))
+        ws.update_cell(row, COL_PILE_SIZE, len(slap_result["updatedPile"]))
+        if slap_result.get("winnerId"):
+            ws.update_cell(row, COL_WINNER_ID, slap_result["winnerId"])
+
+        return {"status": "saved"}
+    except Exception:
+        return {"status": "write_error"}
+
+
+def mark_game_complete(session_id: str, winner_id: str, final_state: dict) -> dict:
+    try:
+        ws = _get_worksheet()
+        row = _find_session_row(ws, session_id)
+        if row is None:
+            return {"status": "write_error"}
+
+        ws.update_cell(row, COL_STATUS, "complete")
+        ws.update_cell(row, COL_WINNER_ID, winner_id)
+        ws.update_cell(row, COL_HUMAN_SIZE, final_state["humanHandSize"])
+        ws.update_cell(row, COL_CPU_SIZE, final_state["cpuHandSize"])
+        ws.update_cell(row, COL_PILE_SIZE, len(final_state.get("pile", [])))
+        return {"status": "saved"}
+    except Exception:
+        return {"status": "write_error"}

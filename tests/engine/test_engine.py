@@ -4,7 +4,7 @@ Run: pytest tests/ -v
 """
 
 import pytest
-from src.game.engine import SlapjackEngine, GameState, Card, build_deck
+from src.engine.engine import SlapjackEngine, GameState, Card, build_deck
 
 
 # ── Helpers ──────────────────────────────────────────────────────────────────

@@ -5,7 +5,7 @@ Flask app for Slapjack web game.
 import json
 from flask import Flask, render_template, request, jsonify, session
 
-from src.game.engine import SlapjackEngine, GameState, Card
+from src.engine.engine import SlapjackEngine, GameState, Card
 from src.storage.storage_handler import save_game_result, get_leaderboard, verify_connection
 
 app = Flask(__name__)
