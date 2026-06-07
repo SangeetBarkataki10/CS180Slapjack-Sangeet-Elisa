@@ -27,16 +27,21 @@ from src.interface.game_interface import GameInterface
 # Mock in-memory storage for testing
 class MockWorksheet:
     """Mock worksheet that stores data in memory."""
+
     def __init__(self):
+        """Create a worksheet with the expected header row."""
         self._rows = [["session_id", "status", "current_turn", "human_size", "cpu_size", "pile_size", "winner_id"]]
     
     def col_values(self, col: int) -> list:
+        """Return all values for a 1-indexed worksheet column."""
         return [row[col - 1] if len(row) > col - 1 else "" for row in self._rows]
     
     def append_row(self, row: list) -> None:
+        """Append a row to the mock worksheet."""
         self._rows.append(list(row))
     
     def update_cell(self, row: int, col: int, value) -> None:
+        """Update a 1-indexed worksheet cell, extending the row if needed."""
         while len(self._rows[row - 1]) < col:
             self._rows[row - 1].append("")
         self._rows[row - 1][col - 1] = value
@@ -47,6 +52,7 @@ def setup_storage_mock():
     mock_ws = MockWorksheet()
     
     def mock_get_worksheet():
+        """Return the shared mock worksheet for storage calls."""
         return mock_ws
     
     # Patch the storage handler to use mock worksheet

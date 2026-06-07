@@ -26,6 +26,7 @@ class GameInterface:
     """High-level game API coordinating engine and storage."""
 
     def __init__(self):
+        """Initialize an interface with no active game session."""
         self._current_state: GameState | None = None
         self._session_id: str | None = None
 
@@ -100,15 +101,13 @@ class GameInterface:
                 "message": f"It is not {player_id}'s turn.",
             }
 
-        # Play card
-        before_state = self._current_state
-        self._current_state = SlapjackEngine.play_card(self._current_state)
-
-        # Get the played card
+        # Capture the card before the engine mutates the hand.
         if engine_player == "player":
-            played_card = before_state.player_hand[0] if before_state.player_hand else None
+            played_card = self._current_state.player_hand[0] if self._current_state.player_hand else None
         else:
-            played_card = before_state.cpu_hand[0] if before_state.cpu_hand else None
+            played_card = self._current_state.cpu_hand[0] if self._current_state.cpu_hand else None
+
+        self._current_state = SlapjackEngine.play_card(self._current_state)
 
         # Persist the play
         if played_card:

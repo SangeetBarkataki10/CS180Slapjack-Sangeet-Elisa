@@ -8,6 +8,8 @@ Run:
 """
 
 import pytest
+import src.interface.game_interface as interface_module
+from src.engine.engine import Card, GameState
 from src.interface.game_interface import GameInterface
 
 
@@ -47,6 +49,31 @@ def test_start_game_initializes_state():
     assert len(state.pile) == 0
     assert state.whose_turn == "player"
     assert state.status == "playing"
+
+
+def test_start_game_storage_failure_returns_deck_error(monkeypatch):
+    """If initial persistence fails, start_game reports deck_error."""
+    monkeypatch.setattr(interface_module, "save_game_state", lambda _: {"status": "write_error"})
+    interface = GameInterface()
+
+    result = interface.start_game("session-001")
+
+    assert result["status"] == "deck_error"
+    assert "save game state" in result["message"].lower()
+
+
+def test_start_game_engine_exception_returns_deck_error(monkeypatch):
+    """If deck creation raises, start_game returns deck_error."""
+    def raise_deck_error():
+        raise RuntimeError("shuffle failed")
+
+    monkeypatch.setattr(interface_module.SlapjackEngine, "new_game", raise_deck_error)
+    interface = GameInterface()
+
+    result = interface.start_game("session-001")
+
+    assert result["status"] == "deck_error"
+    assert "shuffle failed" in result["message"]
 
 
 # ── Functionality 2: Play a Card ──────────────────────────────────────────────
@@ -111,6 +138,35 @@ def test_play_card_game_not_active():
     result = interface.play_card("human")
     
     assert result["status"] == "game_not_active"
+
+
+def test_play_card_invalid_player_id():
+    """Unknown player IDs are rejected."""
+    interface = GameInterface()
+    interface.start_game("session-001")
+
+    result = interface.play_card("dealer")
+
+    assert result["status"] == "game_not_active"
+    assert "invalid" in result["message"].lower()
+
+
+def test_play_card_returns_card_removed_from_hand():
+    """play_card reports the actual card that was removed from the hand."""
+    interface = GameInterface()
+    interface.start_game("session-001")
+    interface._current_state = GameState(
+        player_hand=[Card("A", "♠"), Card("K", "♣")],
+        cpu_hand=[Card("2", "♥")],
+        pile=[],
+        whose_turn="player",
+        status="playing",
+    )
+
+    result = interface.play_card("human")
+
+    assert result["card"] == {"rank": "A", "suit": "♠", "is_jack": False}
+    assert interface.get_state().player_hand[0].rank == "K"
 
 
 # ── Functionality 3: Slap Pile ────────────────────────────────────────────────
@@ -184,6 +240,33 @@ def test_slap_pile_valid_slap_on_jack():
             assert len(state_after.player_hand) > hand_size_before
 
 
+def test_slap_pile_game_not_active():
+    """Slapping before a game starts returns game_not_active."""
+    interface = GameInterface()
+
+    result = interface.slap_pile("human")
+
+    assert result["status"] == "game_not_active"
+
+
+def test_slap_pile_cpu_valid_slap():
+    """CPU slap through the interface returns a valid CPU winner result."""
+    interface = GameInterface()
+    interface.start_game("session-001")
+    interface._current_state = GameState(
+        player_hand=[Card("A", "♠")],
+        cpu_hand=[Card("2", "♥")],
+        pile=[Card("J", "♣")],
+        whose_turn="player",
+        status="playing",
+    )
+
+    result = interface.slap_pile("cpu")
+
+    assert result["status"] == "valid"
+    assert result["winnerId"] == "cpu"
+
+
 # ── Functionality 4: Check Win Condition ──────────────────────────────────────
 
 def test_check_win_condition_not_started():
@@ -229,6 +312,18 @@ def test_check_win_condition_detects_game_over():
         # Occasionally try to slap
         if i % 5 == 0 and state.pile:
             interface.slap_pile("human" if state.whose_turn == "player" else "cpu")
+
+
+def test_check_win_condition_detects_human_win():
+    """The human win branch marks the game over with winnerId human."""
+    interface = GameInterface()
+    interface.start_game("session-001")
+    state = interface.get_state()
+    state.status = "player_won"
+
+    result = interface.check_win_condition()
+
+    assert result == {"status": "game_over", "winnerId": "human"}
 
 
 def test_interface_flow_start_play_check():

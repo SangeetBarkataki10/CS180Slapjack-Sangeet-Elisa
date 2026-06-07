@@ -8,13 +8,14 @@ from flask import Flask, render_template, request, jsonify, session
 from src.engine.engine import SlapjackEngine, GameState, Card
 from src.storage.storage_handler import save_game_result, get_leaderboard, verify_connection
 
-app = Flask(__name__)
+app = Flask(__name__, template_folder="src/interface")
 app.secret_key = "slapjack-secret-key-change-in-prod"
 
 
 # ── Serialization helpers ────────────────────────────────────────────────────
 
 def state_to_session(state: GameState) -> dict:
+    """Convert a GameState object into JSON-serializable session data."""
     return {
         "player_hand": [c.to_dict() for c in state.player_hand],
         "cpu_hand": [c.to_dict() for c in state.cpu_hand],
@@ -27,7 +28,9 @@ def state_to_session(state: GameState) -> dict:
 
 
 def session_to_state(data: dict) -> GameState:
+    """Rebuild a GameState object from Flask session data."""
     def make_card(d):
+        """Create a Card from serialized card data."""
         return Card(rank=d["rank"], suit=d["suit"])
 
     return GameState(
@@ -45,11 +48,13 @@ def session_to_state(data: dict) -> GameState:
 
 @app.route("/")
 def index():
+    """Render the main Slapjack game page."""
     return render_template("index.html")
 
 
 @app.route("/api/new_game", methods=["POST"])
 def new_game():
+    """Start a new game, store it in the session, and return initial state."""
     data = request.get_json()
     player_name = data.get("player_name", "Player").strip() or "Player"
     session["player_name"] = player_name
@@ -60,6 +65,7 @@ def new_game():
 
 @app.route("/api/play_card", methods=["POST"])
 def play_card():
+    """Play the player's next card and return the updated game state."""
     if "game" not in session:
         return jsonify({"error": "No active game"}), 400
     state = session_to_state(session["game"])
@@ -136,17 +142,20 @@ def cpu_slap_route():
 
 @app.route("/api/leaderboard", methods=["GET"])
 def leaderboard():
+    """Return the saved leaderboard as JSON."""
     board = get_leaderboard()
     return jsonify(board)
 
 
 @app.route("/api/verify", methods=["GET"])
 def verify():
+    """Return Google Sheets storage connection status as JSON."""
     result = verify_connection()
     return jsonify(result)
 
 
 def _save_result(state: GameState):
+    """Persist a completed game's result for the current session player."""
     player_name = session.get("player_name", "Player")
     result = "win" if state.status == "player_won" else "loss"
     save_game_result(

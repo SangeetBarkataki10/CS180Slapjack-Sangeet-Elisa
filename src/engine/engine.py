@@ -14,20 +14,26 @@ RANKS = ["A", "2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K"]
 
 @dataclass
 class Card:
+    """A single playing card with a rank and suit."""
+
     rank: str
     suit: str
 
     def is_jack(self) -> bool:
+        """Return True when this card is a Jack."""
         return self.rank == "J"
 
     def to_dict(self) -> dict:
+        """Serialize this card for JSON responses and session storage."""
         return {"rank": self.rank, "suit": self.suit, "is_jack": self.is_jack()}
 
     def __repr__(self):
+        """Return a compact rank/suit display for messages and debugging."""
         return f"{self.rank}{self.suit}"
 
 
 def build_deck() -> list[Card]:
+    """Create and shuffle a standard 52-card deck."""
     deck = [Card(rank, suit) for suit in SUITS for rank in RANKS]
     random.shuffle(deck)
     return deck
@@ -35,6 +41,8 @@ def build_deck() -> list[Card]:
 
 @dataclass
 class GameState:
+    """Mutable state for one Slapjack game."""
+
     player_hand: list[Card] = field(default_factory=list)
     cpu_hand: list[Card] = field(default_factory=list)
     pile: list[Card] = field(default_factory=list)
@@ -44,6 +52,7 @@ class GameState:
     last_slap_result: Optional[str] = None  # "valid", "penalty", None
 
     def to_dict(self) -> dict:
+        """Serialize the public game state for API responses."""
         top_card = self.pile[-1].to_dict() if self.pile else None
         return {
             "player_hand_count": len(self.player_hand),
@@ -64,6 +73,7 @@ class SlapjackEngine:
 
     @staticmethod
     def new_game() -> GameState:
+        """Create a fresh shuffled game with 26 cards per side."""
         deck = build_deck()
         mid = len(deck) // 2
         state = GameState(
@@ -188,6 +198,7 @@ class SlapjackEngine:
 
     @staticmethod
     def _check_win(state: GameState) -> GameState:
+        """Update status and message if either player has won."""
         if not state.player_hand and not state.pile:
             state.status = "cpu_won"
             state.message = "You're out of cards. CPU wins!"

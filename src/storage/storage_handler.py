@@ -4,7 +4,7 @@ Saves: player_name, result (win/loss), player_cards, cpu_cards, timestamp
 """
 
 import os
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Optional
 
 try:
@@ -23,17 +23,20 @@ HEADERS = ["player_name", "result", "player_final_cards", "cpu_final_cards", "ti
 
 
 def _get_client():
+    """Authenticate with Google Sheets and return a gspread client."""
     creds_path = os.environ.get("GOOGLE_CREDS_PATH", "service_account.json")
     creds = Credentials.from_service_account_file(creds_path, scopes=SCOPES)
     return gspread.authorize(creds)
 
 
 def _get_sheet():
+    """Open the configured leaderboard sheet and return its first worksheet."""
     client = _get_client()
     return client.open(SHEET_NAME).sheet1
 
 
 def _get_worksheet():
+    """Return the worksheet used by session-state storage helpers."""
     return _get_sheet()
 
 
@@ -68,7 +71,7 @@ def save_game_result(player_name: str, result: str, player_cards: int, cpu_cards
         # Ensure header row exists
         if sheet.row_values(1) != HEADERS:
             sheet.insert_row(HEADERS, 1)
-        timestamp = datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S UTC")
+        timestamp = datetime.now(UTC).strftime("%Y-%m-%d %H:%M:%S UTC")
         sheet.append_row([player_name, result, player_cards, cpu_cards, timestamp])
         return "success"
     except Exception as e:
@@ -118,6 +121,7 @@ COL_WINNER_ID    = 7
 
 
 def _find_session_row(ws, session_id: str) -> int | None:
+    """Return the 1-indexed row for a session ID, or None if missing."""
     ids = ws.col_values(COL_SESSION_ID)
     for i, val in enumerate(ids):
         if val == session_id:
@@ -126,6 +130,7 @@ def _find_session_row(ws, session_id: str) -> int | None:
 
 
 def save_game_state(game_state: dict) -> dict:
+    """Persist the initial session state for a new game."""
     try:
         ws = _get_worksheet()
         ws.append_row([
@@ -152,6 +157,7 @@ def update_after_play(
     human_hand_size: int,
     cpu_hand_size: int,
 ) -> dict:
+    """Persist turn, hand-size, and pile-size changes after a card play."""
     try:
         ws = _get_worksheet()
         row = _find_session_row(ws, session_id)
@@ -170,6 +176,7 @@ def update_after_play(
 
 
 def update_after_slap(slap_result: dict) -> dict:
+    """Persist hand-size, pile-size, and winner changes after a slap."""
     try:
         ws = _get_worksheet()
         row = _find_session_row(ws, slap_result["sessionId"])
@@ -192,6 +199,7 @@ def update_after_slap(slap_result: dict) -> dict:
 
 
 def mark_game_complete(session_id: str, winner_id: str, final_state: dict) -> dict:
+    """Mark a saved session complete and write its final winner/state."""
     try:
         ws = _get_worksheet()
         row = _find_session_row(ws, session_id)
