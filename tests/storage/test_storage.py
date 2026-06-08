@@ -9,6 +9,7 @@ import src.storage.storage_handler as handler
 from src.storage.storage_handler import (
     get_leaderboard,
     get_results,
+    get_sessions,
     save_game_result,
     save_game_state,
     update_after_play,
@@ -47,6 +48,15 @@ class _ResultSheet:
             raise RuntimeError("insert failed")
         self.inserted_rows.append((row, index))
         self.headers = list(row)
+
+    def update_cell(self, row: int, col: int, value) -> None:
+        """Record cell updates."""
+        if "update_cell" in self.raise_on:
+            raise RuntimeError("update failed")
+        if row == 1:
+            while len(self.headers) < col:
+                self.headers.append("")
+            self.headers[col - 1] = value
 
     def append_row(self, row: list) -> None:
         """Record appended result rows."""
@@ -105,19 +115,39 @@ class TestResultStorage:
         assert calls["creds"] == ("/tmp/service.json", handler.SCOPES)
         assert calls["authorized"] == "creds"
 
-    def test_get_sheet_opens_configured_sheet(self, monkeypatch):
-        """_get_sheet opens the configured sheet."""
+    def test_get_sheet_opens_named_results_worksheet(self, monkeypatch):
+        """_get_sheet opens the configured named results worksheet."""
+        sheet = _ResultSheet()
+
+        class _FakeSpreadsheet:
+            """Spreadsheet double with named worksheets."""
+
+            def worksheet(self, title):
+                """Return the named worksheet."""
+                assert title == handler.RESULTS_WORKSHEET
+                return sheet
+
         class _FakeClient:
             """Client double with an opened sheet."""
 
             def open(self, name):
-                """Return an object with a sheet1 worksheet."""
+                """Return a spreadsheet double."""
                 assert name == handler.SHEET_NAME
-                return type("Book", (), {"sheet1": "worksheet"})()
+                return _FakeSpreadsheet()
 
         monkeypatch.setattr(handler, "_get_client", lambda: _FakeClient())
 
-        assert handler._get_sheet() == "worksheet"
+        assert handler._get_sheet() is sheet
+
+    def test_get_or_create_worksheet_repairs_headers(self):
+        """Worksheet setup updates incorrect headers."""
+        sheet = _ResultSheet(headers=["wrong"])
+        spreadsheet = type("Spreadsheet", (), {"worksheet": lambda self, title: sheet})()
+
+        result = handler._get_or_create_worksheet(spreadsheet, "Results", handler.HEADERS)
+
+        assert result is sheet
+        assert sheet.headers == handler.HEADERS
 
     def test_verify_connection_unavailable(self, monkeypatch):
         """Missing gspread dependency returns an unavailable status."""
@@ -129,15 +159,19 @@ class TestResultStorage:
 
     def test_verify_connection_success(self, monkeypatch):
         """Valid sheet access returns headers and row count."""
-        sheet = _ResultSheet(records=[{"player_name": "A"}, {"player_name": "B"}])
+        results_sheet = _ResultSheet(records=[{"player_name": "A"}, {"player_name": "B"}])
+        sessions_sheet = _ResultSheet(headers=handler.SESSION_HEADERS, records=[{"session_id": "sess"}])
         monkeypatch.setattr(handler, "GSPREAD_AVAILABLE", True)
-        monkeypatch.setattr(handler, "_get_sheet", lambda: sheet)
+        monkeypatch.setattr(handler, "_get_sheet", lambda: results_sheet)
+        monkeypatch.setattr(handler, "_get_worksheet", lambda: sessions_sheet)
 
         result = verify_connection()
 
         assert result["ok"] is True
         assert result["headers"] == handler.HEADERS
+        assert result["session_headers"] == handler.SESSION_HEADERS
         assert result["row_count"] == 2
+        assert result["session_count"] == 1
 
     def test_verify_connection_error(self, monkeypatch):
         """Sheet read failures return an error response."""
@@ -156,16 +190,15 @@ class TestResultStorage:
 
         assert save_game_result("Alex", "win", 52, 0) == "error"
 
-    def test_save_game_result_inserts_headers_and_appends(self, monkeypatch):
-        """Result writes repair missing headers and append a result row."""
-        sheet = _ResultSheet(headers=["wrong"])
+    def test_save_game_result_appends(self, monkeypatch):
+        """Result writes append a result row."""
+        sheet = _ResultSheet()
         monkeypatch.setattr(handler, "GSPREAD_AVAILABLE", True)
         monkeypatch.setattr(handler, "_get_sheet", lambda: sheet)
 
         result = save_game_result("Alex", "win", 52, 0)
 
         assert result == "success"
-        assert sheet.inserted_rows == [(handler.HEADERS, 1)]
         assert sheet.appended_rows[0][:4] == ["Alex", "win", 52, 0]
         assert sheet.appended_rows[0][4].endswith("UTC")
 
@@ -197,6 +230,21 @@ class TestResultStorage:
         monkeypatch.setattr(handler, "_get_sheet", lambda: _ResultSheet(raise_on={"get_all_records"}))
 
         assert get_results() == []
+
+    def test_get_sessions_success(self, monkeypatch):
+        """Session rows are returned from the sessions worksheet."""
+        records = [{"session_id": "sess-001", "status": "active"}]
+        monkeypatch.setattr(handler, "GSPREAD_AVAILABLE", True)
+        monkeypatch.setattr(handler, "_get_worksheet", lambda: _ResultSheet(headers=handler.SESSION_HEADERS, records=records))
+
+        assert get_sessions() == records
+
+    def test_get_sessions_error(self, monkeypatch):
+        """Session read failures return an empty list."""
+        monkeypatch.setattr(handler, "GSPREAD_AVAILABLE", True)
+        monkeypatch.setattr(handler, "_get_worksheet", lambda: _ResultSheet(headers=handler.SESSION_HEADERS, raise_on={"get_all_records"}))
+
+        assert get_sessions() == []
 
     def test_get_leaderboard_sorts_by_wins_and_limits(self, monkeypatch):
         """Leaderboard aggregates games and sorts by win count."""

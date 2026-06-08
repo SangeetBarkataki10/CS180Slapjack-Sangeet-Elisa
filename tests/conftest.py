@@ -37,6 +37,15 @@ class _InMemoryWorksheet:
         """Return a 1-indexed row from the in-memory worksheet."""
         return self._rows[row - 1]
 
+    def get_all_values(self) -> list[list]:
+        """Return all worksheet rows."""
+        return self._rows
+
+    def get_all_records(self) -> list[dict]:
+        """Return all data rows as dictionaries keyed by the header row."""
+        headers = self._rows[0]
+        return [dict(zip(headers, row)) for row in self._rows[1:]]
+
 
 @pytest.fixture(autouse=True)
 def in_memory_worksheet(monkeypatch):

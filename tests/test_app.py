@@ -14,8 +14,10 @@ def test_index_renders_game_page():
     assert b"SLAPJACK" in response.data
 
 
-def test_new_game_route_stores_session_and_returns_state():
+def test_new_game_route_stores_session_and_returns_state(monkeypatch):
     """Starting a new game returns the initial serialized game state."""
+    saved_states = []
+    monkeypatch.setattr(app_module, "save_game_state", lambda payload: saved_states.append(payload) or {"status": "saved"})
     app_module.app.testing = True
 
     with app_module.app.test_client() as client:
@@ -26,6 +28,9 @@ def test_new_game_route_stores_session_and_returns_state():
     assert data["player_hand_count"] == 26
     assert data["cpu_hand_count"] == 26
     assert data["status"] == "playing"
+    assert saved_states[0]["status"] == "active"
+    assert saved_states[0]["currentTurn"] == "human"
+    assert len(saved_states[0]["humanHand"]) == 26
 
 
 def test_new_game_blank_name_defaults_to_player():
@@ -52,8 +57,10 @@ def test_play_card_requires_active_game():
     assert response.get_json() == {"error": "No active game"}
 
 
-def test_play_card_route_advances_player_turn():
+def test_play_card_route_advances_player_turn(monkeypatch):
     """Playing through the route moves one player card to the pile."""
+    updates = []
+    monkeypatch.setattr(app_module, "update_after_play", lambda **kwargs: updates.append(kwargs) or {"status": "saved"})
     app_module.app.testing = True
 
     with app_module.app.test_client() as client:
@@ -65,6 +72,8 @@ def test_play_card_route_advances_player_turn():
     assert data["player_hand_count"] == 25
     assert data["pile_count"] == 1
     assert data["whose_turn"] == "cpu"
+    assert updates[0]["player_id"] == "human"
+    assert updates[0]["next_turn"] == "cpu"
 
 
 def test_play_card_rejects_when_not_player_turn():
@@ -110,7 +119,9 @@ def test_cpu_turn_returns_finished_state_without_playing():
 def test_cpu_turn_plays_and_can_save_finished_result(monkeypatch):
     """CPU turn plays a card and saves when the resulting state is complete."""
     saved = []
+    completed = []
     monkeypatch.setattr(app_module, "save_game_result", lambda **kwargs: saved.append(kwargs) or "success")
+    monkeypatch.setattr(app_module, "mark_game_complete", lambda **kwargs: completed.append(kwargs) or {"status": "saved"})
     app_module.app.testing = True
 
     with app_module.app.test_client() as client:
@@ -126,6 +137,7 @@ def test_cpu_turn_plays_and_can_save_finished_result(monkeypatch):
     assert response.get_json()["status"] == "player_won"
     assert saved[0]["player_name"] == "Alex"
     assert saved[0]["result"] == "win"
+    assert completed[0]["winner_id"] == "human"
 
 
 def test_cpu_turn_auto_slaps_jack_when_reaction_wins(monkeypatch):
@@ -201,8 +213,10 @@ def test_slap_requires_active_game():
     assert response.get_json() == {"error": "No active game"}
 
 
-def test_slap_route_updates_state():
+def test_slap_route_updates_state(monkeypatch):
     """Slapping through the route returns an updated game state."""
+    updates = []
+    monkeypatch.setattr(app_module, "update_after_slap", lambda payload: updates.append(payload) or {"status": "saved"})
     app_module.app.testing = True
 
     with app_module.app.test_client() as client:
@@ -211,6 +225,8 @@ def test_slap_route_updates_state():
 
     assert response.status_code == 200
     assert response.get_json()["last_slap_result"] == "penalty"
+    assert updates[0]["winnerId"] is None
+    assert updates[0]["playerStatus"] == "active"
 
 
 def test_slap_route_saves_finished_result(monkeypatch):
@@ -281,7 +297,9 @@ def test_cpu_slap_route_respects_adapter_wait(monkeypatch):
 def test_cpu_slap_route_saves_finished_result(monkeypatch):
     """A CPU slap that finishes the game is saved as a player loss."""
     saved = []
+    completed = []
     monkeypatch.setattr(app_module, "save_game_result", lambda **kwargs: saved.append(kwargs) or "success")
+    monkeypatch.setattr(app_module, "mark_game_complete", lambda **kwargs: completed.append(kwargs) or {"status": "saved"})
     app_module.app.testing = True
 
     with app_module.app.test_client() as client:
@@ -297,6 +315,7 @@ def test_cpu_slap_route_saves_finished_result(monkeypatch):
     assert response.status_code == 200
     assert response.get_json()["status"] == "cpu_won"
     assert saved[0]["result"] == "loss"
+    assert completed[0]["winner_id"] == "cpu"
 
 
 def test_leaderboard_route(monkeypatch):
@@ -310,6 +329,32 @@ def test_leaderboard_route(monkeypatch):
 
     assert response.status_code == 200
     assert response.get_json() == board
+
+
+def test_results_route(monkeypatch):
+    """Results route returns saved game-result rows."""
+    rows = [{"player_name": "Alex", "result": "win"}]
+    monkeypatch.setattr(app_module, "get_results", lambda: rows)
+    app_module.app.testing = True
+
+    with app_module.app.test_client() as client:
+        response = client.get("/api/results")
+
+    assert response.status_code == 200
+    assert response.get_json() == rows
+
+
+def test_sessions_route(monkeypatch):
+    """Sessions route returns saved session summary rows."""
+    rows = [{"session_id": "sess-001", "status": "active"}]
+    monkeypatch.setattr(app_module, "get_sessions", lambda: rows)
+    app_module.app.testing = True
+
+    with app_module.app.test_client() as client:
+        response = client.get("/api/sessions")
+
+    assert response.status_code == 200
+    assert response.get_json() == rows
 
 
 def test_verify_route(monkeypatch):

@@ -5,7 +5,12 @@ Saves: player_name, result (win/loss), player_cards, cpu_cards, timestamp
 
 import os
 from datetime import UTC, datetime
-from typing import Optional
+
+try:
+    from dotenv import load_dotenv
+    load_dotenv()
+except ImportError:
+    pass
 
 try:
     import gspread
@@ -14,12 +19,16 @@ try:
 except ImportError:
     GSPREAD_AVAILABLE = False
 
-SHEET_NAME = "slapjack-leaderboard"
+SPREADSHEET_NAME = os.environ.get("GOOGLE_SHEET_NAME", "slapjack-leaderboard")
+SHEET_NAME = SPREADSHEET_NAME
+RESULTS_WORKSHEET = os.environ.get("GOOGLE_RESULTS_WORKSHEET", "Results")
+SESSIONS_WORKSHEET = os.environ.get("GOOGLE_SESSIONS_WORKSHEET", "Sessions")
 SCOPES = [
     "https://www.googleapis.com/auth/spreadsheets",
     "https://www.googleapis.com/auth/drive",
 ]
 HEADERS = ["player_name", "result", "player_final_cards", "cpu_final_cards", "timestamp"]
+SESSION_HEADERS = ["session_id", "status", "current_turn", "human_size", "cpu_size", "pile_size", "winner_id"]
 
 
 def _get_client():
@@ -29,15 +38,37 @@ def _get_client():
     return gspread.authorize(creds)
 
 
-def _get_sheet():
-    """Open the configured leaderboard sheet and return its first worksheet."""
+def _get_spreadsheet():
+    """Open the configured Google Sheets spreadsheet."""
     client = _get_client()
-    return client.open(SHEET_NAME).sheet1
+    return client.open(SPREADSHEET_NAME)
+
+
+def _get_or_create_worksheet(spreadsheet, title: str, headers: list[str]):
+    """Return a worksheet by title, creating it and its headers if needed."""
+    try:
+        worksheet = spreadsheet.worksheet(title)
+    except Exception:
+        worksheet = spreadsheet.add_worksheet(title=title, rows=1000, cols=max(len(headers), 10))
+
+    if worksheet.row_values(1) != headers:
+        existing = worksheet.row_values(1)
+        if existing:
+            for index, header in enumerate(headers, start=1):
+                worksheet.update_cell(1, index, header)
+        else:
+            worksheet.insert_row(headers, 1)
+    return worksheet
+
+
+def _get_sheet():
+    """Open the configured result worksheet."""
+    return _get_or_create_worksheet(_get_spreadsheet(), RESULTS_WORKSHEET, HEADERS)
 
 
 def _get_worksheet():
     """Return the worksheet used by session-state storage helpers."""
-    return _get_sheet()
+    return _get_or_create_worksheet(_get_spreadsheet(), SESSIONS_WORKSHEET, SESSION_HEADERS)
 
 
 def verify_connection() -> dict:
@@ -45,14 +76,21 @@ def verify_connection() -> dict:
     if not GSPREAD_AVAILABLE:
         return {"ok": False, "error": "gspread not installed"}
     try:
-        sheet = _get_sheet()
-        headers = sheet.row_values(1)
-        row_count = len(sheet.get_all_values()) - 1
+        results_sheet = _get_sheet()
+        sessions_sheet = _get_worksheet()
+        headers = results_sheet.row_values(1)
+        session_headers = sessions_sheet.row_values(1)
+        row_count = len(results_sheet.get_all_values()) - 1
+        session_count = len(sessions_sheet.get_all_values()) - 1
         return {
             "ok": True,
-            "sheet_name": SHEET_NAME,
+            "sheet_name": SPREADSHEET_NAME,
+            "results_worksheet": RESULTS_WORKSHEET,
+            "sessions_worksheet": SESSIONS_WORKSHEET,
             "headers": headers,
+            "session_headers": session_headers,
             "row_count": row_count,
+            "session_count": session_count,
         }
     except Exception as e:
         return {"ok": False, "error": str(e)}
@@ -68,9 +106,6 @@ def save_game_result(player_name: str, result: str, player_cards: int, cpu_cards
         return "error"
     try:
         sheet = _get_sheet()
-        # Ensure header row exists
-        if sheet.row_values(1) != HEADERS:
-            sheet.insert_row(HEADERS, 1)
         timestamp = datetime.now(UTC).strftime("%Y-%m-%d %H:%M:%S UTC")
         sheet.append_row([player_name, result, player_cards, cpu_cards, timestamp])
         return "success"
@@ -108,6 +143,18 @@ def get_leaderboard(limit: int = 10) -> list[dict]:
     ]
     board.sort(key=lambda x: x["wins"], reverse=True)
     return board[:limit]
+
+
+def get_sessions() -> list[dict]:
+    """Return saved game-session rows from Google Sheets."""
+    if not GSPREAD_AVAILABLE:
+        return []
+    try:
+        sheet = _get_worksheet()
+        return sheet.get_all_records()
+    except Exception as e:
+        print(f"[storage] get_sessions error: {e}")
+        return []
 
 
 # Session storage helpers for worksheet-driven tests and app integration.

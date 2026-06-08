@@ -25,6 +25,16 @@ export GOOGLE_CREDS_PATH=/path/to/service_account.json
 
 The game UI and core gameplay can still run without credentials, but storage-backed endpoints will return empty data or an error until credentials are configured.
 
+Optional Google Sheets configuration:
+
+```bash
+export GOOGLE_SHEET_NAME=slapjack-leaderboard
+export GOOGLE_RESULTS_WORKSHEET=Results
+export GOOGLE_SESSIONS_WORKSHEET=Sessions
+```
+
+The backend creates or updates the `Results` and `Sessions` worksheet headers automatically.
+
 The CPU player can optionally use Gemini for action selection. Without these settings, the CPU uses the built-in rule-based fallback:
 
 ```bash
@@ -108,7 +118,23 @@ Expected output shape with valid credentials. `row_count` depends on how many sa
 {
   "ok": true,
   "sheet_name": "slapjack-leaderboard",
+  "results_worksheet": "Results",
+  "sessions_worksheet": "Sessions",
   "headers": ["player_name", "result", "player_final_cards", "cpu_final_cards", "timestamp"],
-  "row_count": 0
+  "session_headers": ["session_id", "status", "current_turn", "human_size", "cpu_size", "pile_size", "winner_id"],
+  "row_count": 0,
+  "session_count": 0
 }
+```
+
+Retrieve saved result rows:
+
+```bash
+curl http://127.0.0.1:5000/api/results
+```
+
+Retrieve saved session summaries:
+
+```bash
+curl http://127.0.0.1:5000/api/sessions
 ```
