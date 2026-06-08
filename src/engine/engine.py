@@ -138,9 +138,11 @@ class SlapjackEngine:
         top = state.pile[-1]
         if top.is_jack():
             # Valid slap — player wins the pile
+            pile_size = len(state.pile)
             state.last_slap_result = "valid"
             state = SlapjackEngine._award_pile(state, "player")
-            state.message = f"✅ Good slap! You won {len(state.pile) + 1} cards!"  # pile was just cleared
+            card_word = "card" if pile_size == 1 else "cards"
+            state.message = f"✅ Good slap! You won {pile_size} {card_word}!"
             state.whose_turn = "player"
         else:
             # Invalid slap — penalty
@@ -165,7 +167,8 @@ class SlapjackEngine:
             state.last_slap_result = "cpu_valid"
             pile_size = len(state.pile)
             state = SlapjackEngine._award_pile(state, "cpu")
-            state.message = f"🤖 CPU slapped the Jack and won {pile_size} cards!"
+            card_word = "card" if pile_size == 1 else "cards"
+            state.message = f"🤖 CPU slapped the Jack and won {pile_size} {card_word}!"
             state.whose_turn = "cpu"
 
         state = SlapjackEngine._check_win(state)

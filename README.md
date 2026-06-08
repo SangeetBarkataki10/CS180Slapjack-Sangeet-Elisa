@@ -2,28 +2,29 @@
 
 ## What it does
 
-This app is a single-player Slapjack card game built with Flask. A human player starts a game against the CPU, plays cards into a central pile, slaps when a Jack appears, receives penalties for incorrect slaps, and wins or loses when one side runs out of cards. The app also includes Google Sheets-backed result storage for completed games and a leaderboard endpoint that summarizes player wins.
+This app is a single-player Slapjack card game built with Flask. A human player plays against a CPU opponent, plays cards into a central pile, slaps when a Jack appears, takes penalties for incorrect slaps, and wins or loses when one side runs out of cards. The browser UI renders the full game in a popup-style table, while the backend manages game state, optional Gemini-assisted CPU decisions, Google Sheets result storage, session summaries, and leaderboard retrieval.
 
 ## Setup
 
-Dependencies are listed in `requirements.txt`:
+Dependencies are listed in `requirements.txt`. From the project root, install them with:
 
 ```bash
 pip install -r requirements.txt
 ```
 
-Google Sheets credentials are required for saving results, verifying storage, and loading the leaderboard:
+Google Sheets credentials are required for live result storage, session-summary storage, storage verification, saved-results retrieval, and leaderboard retrieval:
 
 1. Create a Google Cloud service account with access to Google Sheets and Drive.
 2. Download the service account JSON file.
-3. Share a Google Sheet named `slapjack-leaderboard` with the service account email.
-4. Put the JSON file at `service_account.json` in the project root, or set `GOOGLE_CREDS_PATH` to its path:
+3. Create or choose a Google Sheet named `slapjack-leaderboard`, or set `GOOGLE_SHEET_NAME` to a different spreadsheet name.
+4. Share that Google Sheet with the service account email.
+5. Put the JSON file at `service_account.json` in the project root, or set `GOOGLE_CREDS_PATH` to its path:
 
 ```bash
 export GOOGLE_CREDS_PATH=/path/to/service_account.json
 ```
 
-The game UI and core gameplay can still run without credentials, but storage-backed endpoints will return empty data or an error until credentials are configured.
+The game UI and core gameplay can still run without Google credentials. If credentials are missing or the sheet is not shared with the service account, storage-backed endpoints return empty data or an error and gameplay continues.
 
 Optional Google Sheets configuration:
 
@@ -33,9 +34,9 @@ export GOOGLE_RESULTS_WORKSHEET=Results
 export GOOGLE_SESSIONS_WORKSHEET=Sessions
 ```
 
-The backend creates or updates the `Results` and `Sessions` worksheet headers automatically.
+The backend creates or updates the `Results` and `Sessions` worksheet headers automatically. `Results` stores completed game outcomes. `Sessions` stores lightweight session summaries such as session ID, status, current turn, hand sizes, pile size, and winner.
 
-The CPU player can optionally use Gemini for action selection. Without these settings, the CPU uses the built-in rule-based fallback:
+The CPU player can optionally use Gemini for action selection. Without these settings, the CPU uses the built-in rule-based fallback and the game still works offline:
 
 ```bash
 export GEMINI_API_KEY=your_api_key_here
@@ -50,7 +51,7 @@ export GEMINI_MODEL=gemini-2.5-flash
 
 ## How to run
 
-Start the Flask app from the project root:
+Start the Flask app from the project root. Do not open `src/interface/index.html` directly or through a static preview, because the UI depends on Flask API routes:
 
 ```bash
 python app.py
@@ -60,7 +61,7 @@ Then open `http://127.0.0.1:5000` in a browser.
 
 ## Usage examples
 
-Start a new game:
+Start a new game. Use `-c cookies.txt` so later curl requests share the same Flask session:
 
 ```bash
 curl -X POST http://127.0.0.1:5000/api/new_game \
@@ -84,7 +85,7 @@ Expected output shape:
 }
 ```
 
-Play one card after starting a game:
+Play one card after starting a game. Use `-b cookies.txt` to send the saved session cookie:
 
 ```bash
 curl -X POST http://127.0.0.1:5000/api/play_card \
@@ -137,4 +138,10 @@ Retrieve saved session summaries:
 
 ```bash
 curl http://127.0.0.1:5000/api/sessions
+```
+
+Retrieve the leaderboard:
+
+```bash
+curl http://127.0.0.1:5000/api/leaderboard
 ```

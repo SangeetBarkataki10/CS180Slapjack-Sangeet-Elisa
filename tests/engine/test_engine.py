@@ -167,6 +167,32 @@ def test_valid_slap_on_jack_awards_pile():
     assert len(state.player_hand) > 1  # won the pile cards
 
 
+def test_valid_slap_message_uses_singular_card():
+    """A valid slap on a one-card pile reports 1 card."""
+    state = make_state(
+        player_hand=[Card("3", "♠")],
+        cpu_hand=[Card("5", "♣")],
+        pile=[jack_of_spades()],
+    )
+
+    state = SlapjackEngine.player_slap(state)
+
+    assert state.message == "✅ Good slap! You won 1 card!"
+
+
+def test_valid_slap_message_uses_plural_cards():
+    """A valid slap on a multi-card pile reports the exact plural card count."""
+    state = make_state(
+        player_hand=[Card("3", "♠")],
+        cpu_hand=[Card("5", "♣")],
+        pile=[two_of_hearts(), Card("4", "♣"), jack_of_spades()],
+    )
+
+    state = SlapjackEngine.player_slap(state)
+
+    assert state.message == "✅ Good slap! You won 3 cards!"
+
+
 def test_invalid_slap_on_non_jack_applies_penalty():
     """A player slap on a non-Jack removes a penalty card."""
     non_jack = two_of_hearts()
@@ -215,6 +241,32 @@ def test_cpu_slap_valid_on_jack():
     assert state.last_slap_result == "cpu_valid"
     assert len(state.pile) == 0
     assert len(state.cpu_hand) > 1
+
+
+def test_cpu_slap_message_uses_singular_card():
+    """A CPU slap on a one-card pile reports 1 card."""
+    state = make_state(
+        player_hand=[Card("3", "♠")],
+        cpu_hand=[Card("5", "♣")],
+        pile=[jack_of_spades()],
+    )
+
+    state = SlapjackEngine.cpu_slap(state)
+
+    assert state.message == "🤖 CPU slapped the Jack and won 1 card!"
+
+
+def test_cpu_slap_message_uses_plural_cards():
+    """A CPU slap on a multi-card pile reports the exact plural card count."""
+    state = make_state(
+        player_hand=[Card("3", "♠")],
+        cpu_hand=[Card("5", "♣")],
+        pile=[two_of_hearts(), Card("4", "♣"), jack_of_spades()],
+    )
+
+    state = SlapjackEngine.cpu_slap(state)
+
+    assert state.message == "🤖 CPU slapped the Jack and won 3 cards!"
 
 
 def test_cpu_should_slap_true_on_jack():

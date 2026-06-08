@@ -46,6 +46,20 @@ def test_new_game_blank_name_defaults_to_player():
     assert player_name == "Player"
 
 
+def test_new_game_without_json_defaults_to_player():
+    """Missing JSON payload starts a game with the default player name."""
+    app_module.app.testing = True
+
+    with app_module.app.test_client() as client:
+        response = client.post("/api/new_game")
+        with client.session_transaction() as session:
+            player_name = session["player_name"]
+
+    assert response.status_code == 200
+    assert response.get_json()["status"] == "playing"
+    assert player_name == "Player"
+
+
 def test_play_card_requires_active_game():
     """Playing without a session game returns a 400 error."""
     app_module.app.testing = True
@@ -140,8 +154,8 @@ def test_cpu_turn_plays_and_can_save_finished_result(monkeypatch):
     assert completed[0]["winner_id"] == "human"
 
 
-def test_cpu_turn_auto_slaps_jack_when_reaction_wins(monkeypatch):
-    """CPU turn asks the decision adapter to slap after playing a Jack."""
+def test_cpu_turn_renders_jack_before_delayed_cpu_slap(monkeypatch):
+    """CPU turn returns a played Jack before any delayed CPU slap."""
     app_module.app.testing = True
 
     with app_module.app.test_client() as client:
@@ -156,8 +170,9 @@ def test_cpu_turn_auto_slaps_jack_when_reaction_wins(monkeypatch):
 
     assert response.status_code == 200
     data = response.get_json()
-    assert data["last_slap_result"] == "cpu_valid"
-    assert data["whose_turn"] == "cpu"
+    assert data["last_slap_result"] is None
+    assert data["top_card"] == {"rank": "J", "suit": "♠", "is_jack": True}
+    assert data["whose_turn"] == "player"
 
 
 def test_cpu_turn_respects_adapter_wait_after_jack(monkeypatch):

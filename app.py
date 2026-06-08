@@ -67,7 +67,7 @@ def index():
 @app.route("/api/new_game", methods=["POST"])
 def new_game():
     """Start a new game, store it in the session, and return initial state."""
-    data = request.get_json()
+    data = request.get_json(silent=True) or {}
     player_name = data.get("player_name", "Player").strip() or "Player"
     session["player_name"] = player_name
     session["session_id"] = str(uuid4())
@@ -112,12 +112,6 @@ def cpu_turn():
     elif action == "play" and state.whose_turn == "cpu":
         state = SlapjackEngine.play_card(state)
         _save_play_update(state)
-
-        # If CPU play revealed a Jack, give the decision adapter a slap chance.
-        action = choose_cpu_action(state)
-        if action == "slap" and SlapjackEngine.cpu_should_slap(state):
-            state = SlapjackEngine.cpu_slap(state)
-            _save_slap_update(state, "cpu")
 
     session["game"] = state_to_session(state)
 

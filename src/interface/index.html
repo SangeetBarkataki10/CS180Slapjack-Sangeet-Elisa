@@ -31,6 +31,8 @@
       overflow-x: hidden;
     }
 
+    body.modal-open { overflow: hidden; }
+
     /* ── TITLE SCREEN ─────────────────────────── */
     #title-screen {
       display: flex;
@@ -147,9 +149,26 @@
     /* ── GAME SCREEN ──────────────────────────── */
     #game-screen {
       display: none;
+      position: fixed;
+      inset: 0;
+      align-items: center;
+      justify-content: center;
+      padding: 1.5rem;
+      background: rgba(0,0,0,0.72);
+      backdrop-filter: blur(6px);
+      z-index: 50;
+    }
+
+    .game-shell {
+      display: flex;
       flex-direction: column;
-      min-height: 100vh;
+      width: min(100%, 980px);
+      height: min(92vh, 760px);
       background: radial-gradient(ellipse at 50% 40%, #1f4a33 0%, #0f2a1a 50%, #080f0a 100%);
+      border: 1px solid rgba(200,168,75,0.35);
+      border-radius: 8px;
+      box-shadow: 0 24px 80px rgba(0,0,0,0.75);
+      overflow: hidden;
     }
 
     .game-header {
@@ -194,6 +213,7 @@
     /* ── TABLE ────────────────────────────────── */
     .table {
       flex: 1;
+      min-height: 0;
       display: flex;
       flex-direction: column;
       align-items: center;
@@ -527,6 +547,25 @@
 
     .btn-close:hover { border-color: var(--gold); color: var(--gold); }
 
+    .status-text {
+      min-height: 1.2rem;
+      margin-top: 0.25rem;
+      color: var(--red-bright);
+      font-size: 0.65rem;
+      letter-spacing: 0.12em;
+      text-align: center;
+    }
+
+    @media (max-width: 600px) {
+      #game-screen { padding: 0.75rem; }
+      .game-shell { height: 94vh; }
+      .game-header { padding: 0.8rem 1rem; }
+      .game-title { font-size: 1.4rem; }
+      .table { padding: 1rem; gap: 1rem; }
+      .controls { padding: 1rem; flex-wrap: wrap; }
+      .btn-slap { width: 100%; }
+    }
+
     /* ── WHOSE TURN INDICATOR ─────────────────── */
     .turn-indicator {
       font-size: 0.6rem;
@@ -554,51 +593,54 @@
   <div class="name-form">
     <label>Enter your name</label>
     <input type="text" id="player-name-input" placeholder="Player One" maxlength="20" />
-    <button class="btn-start" onclick="startGame()">Deal Cards</button>
+    <button type="button" class="btn-start" onclick="startGame(event)">Deal Cards</button>
+    <div class="status-text" id="start-error"></div>
   </div>
 </div>
 
 <!-- ── GAME SCREEN ─────────────────────────────────── -->
 <div id="game-screen">
-  <div class="game-header">
-    <div class="game-title">SLAPJACK</div>
-    <div class="player-badge">Playing as <span id="header-player-name">—</span></div>
-    <button class="btn-leaderboard" onclick="showLeaderboard()">Leaderboard</button>
-  </div>
+  <div class="game-shell">
+    <div class="game-header">
+      <div class="game-title">SLAPJACK</div>
+      <div class="player-badge">Playing as <span id="header-player-name">—</span></div>
+      <button class="btn-leaderboard" onclick="showLeaderboard()">Leaderboard</button>
+    </div>
 
-  <div class="table">
-    <!-- CPU hand -->
-    <div class="hand-zone">
-      <div class="hand-label">CPU</div>
-      <div class="hand-stack" id="cpu-stack">
-        <div class="card-count-badge" id="cpu-count">26</div>
+    <div class="table">
+      <!-- CPU hand -->
+      <div class="hand-zone">
+        <div class="hand-label">CPU</div>
+        <div class="hand-stack" id="cpu-stack">
+          <div class="card-count-badge" id="cpu-count">26</div>
+        </div>
+      </div>
+
+      <!-- Pile -->
+      <div class="pile-zone">
+        <div class="turn-indicator" id="turn-indicator">Your Turn</div>
+        <div class="pile-area" id="pile-area">
+          <div class="pile-placeholder">pile</div>
+        </div>
+        <div class="message-bar">
+          <div class="message-text" id="message-text">Press Play Card to begin.</div>
+        </div>
+      </div>
+
+      <!-- Player hand -->
+      <div class="hand-zone">
+        <div class="hand-label" style="text-align:right">YOU</div>
+        <div class="hand-stack" id="player-stack">
+          <div class="card-count-badge" id="player-count">26</div>
+        </div>
       </div>
     </div>
 
-    <!-- Pile -->
-    <div class="pile-zone">
-      <div class="turn-indicator" id="turn-indicator">Your Turn</div>
-      <div class="pile-area" id="pile-area">
-        <div class="pile-placeholder">pile</div>
-      </div>
-      <div class="message-bar">
-        <div class="message-text" id="message-text">Press Play Card to begin.</div>
-      </div>
+    <div class="controls">
+      <button class="btn-play" id="btn-play" onclick="playCard()">Play Card</button>
+      <button class="btn-slap" id="btn-slap" onclick="slap()">SLAP!</button>
+      <button class="btn-play" onclick="newGame()" style="font-size:0.9rem; letter-spacing:0.1em">New Game</button>
     </div>
-
-    <!-- Player hand -->
-    <div class="hand-zone">
-      <div class="hand-label" style="text-align:right">YOU</div>
-      <div class="hand-stack" id="player-stack">
-        <div class="card-count-badge" id="player-count">26</div>
-      </div>
-    </div>
-  </div>
-
-  <div class="controls">
-    <button class="btn-play" id="btn-play" onclick="playCard()">Play Card</button>
-    <button class="btn-slap" id="btn-slap" onclick="slap()">SLAP!</button>
-    <button class="btn-play" onclick="newGame()" style="font-size:0.9rem; letter-spacing:0.1em">New Game</button>
   </div>
 </div>
 
@@ -608,8 +650,9 @@
     <div class="gameover-result" id="gameover-result">YOU WIN</div>
     <div class="gameover-detail" id="gameover-detail"></div>
     <div class="gameover-btns">
-      <button class="btn-start" onclick="newGame()">Play Again</button>
+      <button type="button" class="btn-start" onclick="newGame()">Play Again</button>
       <button class="btn-leaderboard" onclick="showLeaderboard()" style="padding:0.75rem 1.5rem">Scores</button>
+      <button type="button" class="btn-leaderboard" onclick="returnToMenu()" style="padding:0.75rem 1.5rem">Menu</button>
     </div>
   </div>
 </div>
@@ -628,23 +671,84 @@
   let cpuTimeout = null;
   let cpuSlapTimeout = null;
   let locked = false;
+  const ACTION_NOTICE_MS = 1000;
+  const CPU_TURN_MIN_MS = 1000;
+  const CPU_TURN_JITTER_MS = 350;
 
   // ── API helpers ──────────────────────────────────────
   async function api(path, method = 'GET', body = null) {
     const opts = { method, headers: { 'Content-Type': 'application/json' } };
     if (body) opts.body = JSON.stringify(body);
     const res = await fetch(path, opts);
-    return res.json();
+    const raw = await res.text();
+    let data = null;
+    if (raw) {
+      try {
+        data = JSON.parse(raw);
+      } catch {
+        data = { error: raw.slice(0, 180) };
+      }
+    }
+    if (!res.ok) {
+      if (res.status === 405 && path.startsWith('/api/')) {
+        throw new Error('Backend route rejected the request. Run with Flask at http://127.0.0.1:5000, not a static HTML preview.');
+      }
+      throw new Error((data && data.error) || `Request failed: ${res.status}`);
+    }
+    if (data === null) throw new Error('Server returned an empty response.');
+    return data;
+  }
+
+  function showStartError(message) {
+    document.getElementById('start-error').textContent = message || '';
+  }
+
+  function openGamePopup() {
+    document.getElementById('title-screen').style.display = 'flex';
+    document.getElementById('game-screen').style.display = 'flex';
+    document.body.classList.add('modal-open');
+  }
+
+  function closeGamePopup() {
+    document.getElementById('game-screen').style.display = 'none';
+    document.body.classList.remove('modal-open');
+  }
+
+  function returnToMenu() {
+    clearTimeout(cpuTimeout);
+    clearTimeout(cpuSlapTimeout);
+    locked = false;
+    gameState = null;
+    document.getElementById('gameover-overlay').style.display = 'none';
+    document.getElementById('lb-overlay').style.display = 'none';
+    closeGamePopup();
+    showStartError('');
+  }
+
+  function unlockAndRender(state = gameState) {
+    locked = false;
+    renderState(state);
+  }
+
+  function setMessage(message, className = '') {
+    const msgEl = document.getElementById('message-text');
+    msgEl.textContent = message;
+    msgEl.className = `message-text${className ? ` ${className}` : ''}`;
   }
 
   // ── Start game ───────────────────────────────────────
-  async function startGame() {
+  async function startGame(event = null) {
+    if (event) event.preventDefault();
     const name = document.getElementById('player-name-input').value.trim() || 'Player';
-    document.getElementById('header-player-name').textContent = name;
-    gameState = await api('/api/new_game', 'POST', { player_name: name });
-    document.getElementById('title-screen').style.display = 'none';
-    document.getElementById('game-screen').style.display = 'flex';
-    renderState(gameState);
+    showStartError('');
+    try {
+      document.getElementById('header-player-name').textContent = name;
+      gameState = await api('/api/new_game', 'POST', { player_name: name });
+      openGamePopup();
+      unlockAndRender(gameState);
+    } catch (err) {
+      showStartError(err.message || 'Could not start game.');
+    }
   }
 
   async function newGame() {
@@ -654,8 +758,14 @@
     clearTimeout(cpuSlapTimeout);
     locked = false;
     const name = document.getElementById('header-player-name').textContent;
-    gameState = await api('/api/new_game', 'POST', { player_name: name });
-    renderState(gameState);
+    try {
+      gameState = await api('/api/new_game', 'POST', { player_name: name });
+      openGamePopup();
+      unlockAndRender(gameState);
+    } catch (err) {
+      showStartError(err.message || 'Could not start game.');
+      closeGamePopup();
+    }
   }
 
   // ── Play card ────────────────────────────────────────
@@ -663,46 +773,67 @@
     if (locked || !gameState || gameState.status !== 'playing') return;
     if (gameState.whose_turn !== 'player') return;
     locked = true;
-    gameState = await api('/api/play_card', 'POST');
-    renderState(gameState);
+    try {
+      gameState = await api('/api/play_card', 'POST');
+      renderState(gameState);
+    } catch (err) {
+      setMessage(err.message || 'Could not play card.', 'penalty');
+      unlockAndRender(gameState);
+      return;
+    }
 
-    if (gameState.status !== 'playing') { locked = false; return; }
+    if (gameState.status !== 'playing') { unlockAndRender(gameState); return; }
 
     // Schedule CPU turn (unless a Jack just appeared — give player a window to slap)
     const topCard = gameState.top_card;
     const jackOnTop = topCard && topCard.is_jack;
 
     if (jackOnTop) {
-      // Give player 800ms window, then CPU slaps
+      // Give player a readable reaction window before the CPU can slap.
       cpuSlapTimeout = setTimeout(async () => {
-        gameState = await api('/api/cpu_slap', 'POST');
-        renderState(gameState);
-        if (gameState.status === 'playing') scheduleCpuTurn();
-        locked = false;
-      }, 800);
+        try {
+          gameState = await api('/api/cpu_slap', 'POST');
+          renderState(gameState);
+          if (gameState.status === 'playing') scheduleCpuTurn();
+          else unlockAndRender(gameState);
+        } catch (err) {
+          setMessage(err.message || 'CPU slap failed.', 'penalty');
+          unlockAndRender(gameState);
+        }
+      }, ACTION_NOTICE_MS);
     } else {
       scheduleCpuTurn();
     }
   }
 
   function scheduleCpuTurn() {
-    const delay = 700 + Math.random() * 500;
+    const delay = CPU_TURN_MIN_MS + Math.random() * CPU_TURN_JITTER_MS;
     cpuTimeout = setTimeout(async () => {
-      gameState = await api('/api/cpu_turn', 'POST');
-      renderState(gameState);
+      try {
+        gameState = await api('/api/cpu_turn', 'POST');
+        renderState(gameState);
+      } catch (err) {
+        setMessage(err.message || 'CPU turn failed.', 'penalty');
+        unlockAndRender(gameState);
+        return;
+      }
 
-      if (gameState.status !== 'playing') { locked = false; return; }
+      if (gameState.status !== 'playing') { unlockAndRender(gameState); return; }
 
       // If CPU played a jack and didn't auto-slap, give player a window
       const top = gameState.top_card;
       if (top && top.is_jack) {
         cpuSlapTimeout = setTimeout(async () => {
-          gameState = await api('/api/cpu_slap', 'POST');
-          renderState(gameState);
-          locked = false;
-        }, 700);
+          try {
+            gameState = await api('/api/cpu_slap', 'POST');
+            unlockAndRender(gameState);
+          } catch (err) {
+            setMessage(err.message || 'CPU slap failed.', 'penalty');
+            unlockAndRender(gameState);
+          }
+        }, ACTION_NOTICE_MS);
       } else {
-        locked = false;
+        unlockAndRender(gameState);
       }
     }, delay);
   }
@@ -712,16 +843,22 @@
     if (!gameState || gameState.status !== 'playing') return;
     clearTimeout(cpuSlapTimeout); // Player beat the CPU
     locked = true;
-    gameState = await api('/api/slap', 'POST');
-    renderState(gameState);
+    try {
+      gameState = await api('/api/slap', 'POST');
+      renderState(gameState);
+    } catch (err) {
+      setMessage(err.message || 'Could not slap.', 'penalty');
+      unlockAndRender(gameState);
+      return;
+    }
 
-    if (gameState.status !== 'playing') { locked = false; return; }
+    if (gameState.status !== 'playing') { unlockAndRender(gameState); return; }
 
     // After a slap, it's player's turn — schedule CPU turn if needed
     if (gameState.whose_turn === 'cpu') {
       scheduleCpuTurn();
     } else {
-      locked = false;
+      unlockAndRender(gameState);
     }
   }
 
@@ -743,10 +880,10 @@
 
     // Message
     const msgEl = document.getElementById('message-text');
-    msgEl.textContent = state.message;
+    msgEl.textContent = state.message || 'Ready.';
     msgEl.className = 'message-text';
     if (state.last_slap_result === 'penalty') msgEl.classList.add('penalty');
-    if (state.last_slap_result === 'valid')   msgEl.classList.add('valid');
+    if (state.last_slap_result === 'valid' || state.last_slap_result === 'cpu_valid') msgEl.classList.add('valid');
 
     // Turn indicator
     const turnEl = document.getElementById('turn-indicator');
@@ -765,7 +902,7 @@
 
     // Game over
     if (state.status === 'player_won' || state.status === 'cpu_won') {
-      setTimeout(() => showGameOver(state), 800);
+      setTimeout(() => showGameOver(state), ACTION_NOTICE_MS);
     }
   }
 
@@ -859,13 +996,16 @@
 
   // Enter key to start
   document.getElementById('player-name-input').addEventListener('keydown', e => {
-    if (e.key === 'Enter') startGame();
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      startGame(e);
+    }
   });
 
-  // Space/Enter to slap during game
+  // Space to slap during game
   document.addEventListener('keydown', e => {
     if (document.getElementById('game-screen').style.display === 'flex') {
-      if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); slap(); }
+      if (e.key === ' ') { e.preventDefault(); slap(); }
     }
   });
 </script>
