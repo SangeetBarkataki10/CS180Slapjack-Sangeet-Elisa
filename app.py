@@ -5,6 +5,7 @@ Flask app for Slapjack web game.
 import json
 from flask import Flask, render_template, request, jsonify, session
 
+from src.engine.cpu_player import choose_cpu_action
 from src.engine.engine import SlapjackEngine, GameState, Card
 from src.storage.storage_handler import save_game_result, get_leaderboard, verify_connection
 
@@ -90,16 +91,16 @@ def cpu_turn():
     if state.status != "playing":
         return jsonify(state.to_dict())
 
-    # CPU plays a card
-    state = SlapjackEngine.play_card(state)
+    action = choose_cpu_action(state)
+    if action == "slap" and SlapjackEngine.cpu_should_slap(state):
+        state = SlapjackEngine.cpu_slap(state)
+    elif action == "play" and state.whose_turn == "cpu":
+        state = SlapjackEngine.play_card(state)
 
-    # If the CPU played a Jack, CPU should slap it automatically
-    if SlapjackEngine.cpu_should_slap(state):
-        import random
-        # CPU reaction time: 60% chance to beat player
-        cpu_reaction = random.random()
-        if cpu_reaction < 0.6:
-            state = SlapjackEngine.cpu_slap(state)
+    # If CPU play revealed a Jack, give the decision adapter a slap chance.
+    action = choose_cpu_action(state)
+    if action == "slap" and SlapjackEngine.cpu_should_slap(state):
+        state = SlapjackEngine.cpu_slap(state)
 
     session["game"] = state_to_session(state)
 
@@ -131,8 +132,9 @@ def cpu_slap_route():
     if "game" not in session:
         return jsonify({"error": "No active game"}), 400
     state = session_to_state(session["game"])
-    # Only slap if player hasn't already cleared the pile
-    if state.pile and SlapjackEngine.cpu_should_slap(state):
+    action = choose_cpu_action(state)
+    # Only slap if player hasn't already cleared the pile.
+    if action == "slap" and state.pile and SlapjackEngine.cpu_should_slap(state):
         state = SlapjackEngine.cpu_slap(state)
         session["game"] = state_to_session(state)
         if state.status in ("player_won", "cpu_won"):

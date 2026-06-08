@@ -129,10 +129,7 @@ def test_cpu_turn_plays_and_can_save_finished_result(monkeypatch):
 
 
 def test_cpu_turn_auto_slaps_jack_when_reaction_wins(monkeypatch):
-    """CPU turn auto-slaps a Jack when the random reaction check wins."""
-    import random
-
-    monkeypatch.setattr(random, "random", lambda: 0.1)
+    """CPU turn asks the decision adapter to slap after playing a Jack."""
     app_module.app.testing = True
 
     with app_module.app.test_client() as client:
@@ -149,6 +146,48 @@ def test_cpu_turn_auto_slaps_jack_when_reaction_wins(monkeypatch):
     data = response.get_json()
     assert data["last_slap_result"] == "cpu_valid"
     assert data["whose_turn"] == "cpu"
+
+
+def test_cpu_turn_respects_adapter_wait_after_jack(monkeypatch):
+    """CPU turn does not slap when the decision adapter waits."""
+    actions = iter(["play", "wait"])
+    monkeypatch.setattr(app_module, "choose_cpu_action", lambda _: next(actions))
+    app_module.app.testing = True
+
+    with app_module.app.test_client() as client:
+        client.post("/api/new_game", json={"player_name": "Alex"})
+        with client.session_transaction() as session:
+            game = session["game"]
+            game["whose_turn"] = "cpu"
+            game["cpu_hand"] = [{"rank": "J", "suit": "♠", "is_jack": True}]
+            game["pile"] = []
+            session["game"] = game
+        response = client.post("/api/cpu_turn")
+
+    assert response.status_code == 200
+    data = response.get_json()
+    assert data["last_slap_result"] is None
+    assert data["pile_count"] == 1
+
+
+def test_cpu_turn_can_slap_before_playing(monkeypatch):
+    """CPU turn can slap an existing Jack before playing another card."""
+    monkeypatch.setattr(app_module, "choose_cpu_action", lambda _: "slap")
+    app_module.app.testing = True
+
+    with app_module.app.test_client() as client:
+        client.post("/api/new_game", json={"player_name": "Alex"})
+        with client.session_transaction() as session:
+            game = session["game"]
+            game["whose_turn"] = "cpu"
+            game["pile"] = [{"rank": "J", "suit": "♠", "is_jack": True}]
+            session["game"] = game
+        response = client.post("/api/cpu_turn")
+
+    assert response.status_code == 200
+    data = response.get_json()
+    assert data["last_slap_result"] == "cpu_valid"
+    assert data["pile_count"] == 0
 
 
 def test_slap_requires_active_game():
@@ -220,6 +259,23 @@ def test_cpu_slap_route_noops_when_no_jack():
 
     assert response.status_code == 200
     assert response.get_json()["pile_count"] == 1
+
+
+def test_cpu_slap_route_respects_adapter_wait(monkeypatch):
+    """CPU slap route waits when the decision adapter returns wait."""
+    monkeypatch.setattr(app_module, "choose_cpu_action", lambda _: "wait")
+    app_module.app.testing = True
+
+    with app_module.app.test_client() as client:
+        client.post("/api/new_game", json={"player_name": "Alex"})
+        with client.session_transaction() as session:
+            game = session["game"]
+            game["pile"] = [{"rank": "J", "suit": "♠", "is_jack": True}]
+            session["game"] = game
+        response = client.post("/api/cpu_slap")
+
+    assert response.status_code == 200
+    assert response.get_json()["last_slap_result"] is None
 
 
 def test_cpu_slap_route_saves_finished_result(monkeypatch):

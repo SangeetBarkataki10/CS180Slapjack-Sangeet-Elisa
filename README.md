@@ -25,6 +25,19 @@ export GOOGLE_CREDS_PATH=/path/to/service_account.json
 
 The game UI and core gameplay can still run without credentials, but storage-backed endpoints will return empty data or an error until credentials are configured.
 
+The CPU player can optionally use Gemini for action selection. Without these settings, the CPU uses the built-in rule-based fallback:
+
+```bash
+export GEMINI_API_KEY=your_api_key_here
+export CPU_PLAYER_MODE=smart
+```
+
+Optional model override:
+
+```bash
+export GEMINI_MODEL=gemini-2.5-flash
+```
+
 ## How to run
 
 Start the Flask app from the project root:
