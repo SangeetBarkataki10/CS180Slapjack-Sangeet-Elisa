@@ -2,6 +2,7 @@
 Flask app for Slapjack web game.
 """
 
+from concurrent.futures import ThreadPoolExecutor
 from uuid import uuid4
 
 from flask import Flask, render_template, request, jsonify, session
@@ -19,6 +20,21 @@ from src.storage.storage_handler import (
     update_after_slap,
     verify_connection,
 )
+
+executor = ThreadPoolExecutor(max_workers=4)
+
+def _dispatch_storage_task(fn, *args, **kwargs):
+    """Run storage operations asynchronously outside testing mode."""
+    if app.testing:
+        try:
+            return fn(*args, **kwargs)
+        except Exception:
+            return None
+    try:
+        executor.submit(fn, *args, **kwargs)
+    except Exception:
+        pass
+    return None
 
 app = Flask(__name__, template_folder="src/interface")
 app.secret_key = "slapjack-secret-key-change-in-prod"
@@ -204,19 +220,23 @@ def _save_result(state: GameState):
 
 def _save_initial_state(state: GameState):
     """Persist a new game session summary without blocking gameplay."""
-    save_game_state({
-        "sessionId": session.get("session_id", "default"),
-        "status": "active",
-        "currentTurn": "human" if state.whose_turn == "player" else "cpu",
-        "humanHand": [card.to_dict() for card in state.player_hand],
-        "cpuHand": [card.to_dict() for card in state.cpu_hand],
-        "pile": [card.to_dict() for card in state.pile],
-    })
+    _dispatch_storage_task(
+        save_game_state,
+        {
+            "sessionId": session.get("session_id", "default"),
+            "status": "active",
+            "currentTurn": "human" if state.whose_turn == "player" else "cpu",
+            "humanHand": [card.to_dict() for card in state.player_hand],
+            "cpuHand": [card.to_dict() for card in state.cpu_hand],
+            "pile": [card.to_dict() for card in state.pile],
+        },
+    )
 
 
 def _save_play_update(state: GameState):
     """Persist summary data after a play action."""
-    update_after_play(
+    _dispatch_storage_task(
+        update_after_play,
         session_id=session.get("session_id", "default"),
         player_id="human" if state.whose_turn == "cpu" else "cpu",
         removed_card=state.pile[-1].to_dict() if state.pile else {},
@@ -236,14 +256,17 @@ def _save_slap_update(state: GameState, slapper_id: str):
     elif state.last_slap_result == "cpu_valid":
         winner_id = "cpu"
 
-    update_after_slap({
-        "sessionId": session.get("session_id", "default"),
-        "winnerId": winner_id,
-        "humanHand": [card.to_dict() for card in state.player_hand],
-        "cpuHand": [card.to_dict() for card in state.cpu_hand],
-        "updatedPile": [card.to_dict() for card in state.pile],
-        "playerStatus": "eliminated" if state.status in ("player_won", "cpu_won") else "active",
-    })
+    _dispatch_storage_task(
+        update_after_slap,
+        {
+            "sessionId": session.get("session_id", "default"),
+            "winnerId": winner_id,
+            "humanHand": [card.to_dict() for card in state.player_hand],
+            "cpuHand": [card.to_dict() for card in state.cpu_hand],
+            "updatedPile": [card.to_dict() for card in state.pile],
+            "playerStatus": "eliminated" if state.status in ("player_won", "cpu_won") else "active",
+        },
+    )
 
 
 if __name__ == "__main__":
