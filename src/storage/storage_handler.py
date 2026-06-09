@@ -3,6 +3,7 @@ Google Sheets storage for Slapjack game results.
 Saves: player_name, result (win/loss), cards_in_hand_at_final_slap
 """
 
+import base64
 import os
 
 try:
@@ -10,6 +11,17 @@ try:
     load_dotenv()
 except ImportError:
     pass
+
+# If the service account JSON is provided as base64 via env, write it to a temp file.
+creds_json = os.environ.get("GOOGLE_CREDS_JSON")
+if creds_json and not os.environ.get("GOOGLE_CREDS_PATH"):
+    creds_path = "/tmp/service_account.json"
+    try:
+        with open(creds_path, "wb") as f:
+            f.write(base64.b64decode(creds_json))
+        os.environ["GOOGLE_CREDS_PATH"] = creds_path
+    except Exception:
+        pass
 
 try:
     import gspread
