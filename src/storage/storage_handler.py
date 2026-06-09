@@ -17,11 +17,28 @@ creds_json = os.environ.get("GOOGLE_CREDS_JSON")
 if creds_json and not os.environ.get("GOOGLE_CREDS_PATH"):
     creds_path = "/tmp/service_account.json"
     try:
-        with open(creds_path, "wb") as f:
-            f.write(base64.b64decode(creds_json))
-        os.environ["GOOGLE_CREDS_PATH"] = creds_path
-    except Exception:
-        pass
+        # Accept either raw JSON string or a base64-encoded JSON string.
+        # If the value looks like JSON, write it directly, otherwise try base64 decode.
+        raw = None
+        s = creds_json.strip()
+        if s.startswith("{") and s.endswith("}"):
+            raw = s.encode("utf-8")
+        else:
+            try:
+                raw = base64.b64decode(s)
+            except Exception as e:
+                print(f"[storage] GOOGLE_CREDS_JSON base64 decode failed: {e}")
+                raw = None
+
+        if raw:
+            with open(creds_path, "wb") as f:
+                f.write(raw)
+            os.environ["GOOGLE_CREDS_PATH"] = creds_path
+            print("[storage] Wrote service account credentials to", creds_path)
+        else:
+            print("[storage] GOOGLE_CREDS_JSON provided but could not decode or parse")
+    except Exception as e:
+        print(f"[storage] Error writing GOOGLE_CREDS_JSON: {e}")
 
 try:
     import gspread
