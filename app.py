@@ -4,6 +4,7 @@ Flask app for Slapjack web game.
 
 from concurrent.futures import ThreadPoolExecutor
 from uuid import uuid4
+import os
 
 from flask import Flask, render_template, request, jsonify, session
 
@@ -268,6 +269,7 @@ def _save_slap_update(state: GameState, slapper_id: str):
         },
     )
 
-
-if __name__ == "__main__":
-    app.run(debug=True)
+if __name__ == '__main__':
+    port = int(os.environ.get('PORT', 5001))
+    app.run(host='0.0.0.0', port=port)
+    
