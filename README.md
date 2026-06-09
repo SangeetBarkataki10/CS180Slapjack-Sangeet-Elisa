@@ -15,4 +15,4 @@ This app is a single-player Slapjack card game built with Flask and deployed via
 
 ## Setup
 
-View our game here
+View our game here: https://ucrcs180slapjack-production.up.railway.app/
