@@ -4,49 +4,56 @@
 
 ### Functionality 1: Start Game
 - Input:
-  - Human player clicks a Start Game button to begin a new session against the CPU
+  - Human player enters a name and clicks the Deal Cards button to begin a new session against the CPU
 - Output:
-  - Confirmation of game start with each player's initial hand size (for example: `"Game started. You vs. CPU. 26 cards each."`)
+  - Confirmation of game start with each player's initial hand size and the message `"Game started! It's your turn — play a card."`
 - Success:
-  - A 52-card deck is shuffled and dealt evenly — 26 cards to the human and 26 to the CPU; game state is initialized and the human goes first
+  - A 52-card deck is shuffled and dealt evenly — 26 cards to the human and 26 to the CPU; game state is initialized, the human goes first, and a session summary is saved for storage-backed tracking
 - Failure/Edge Cases:
-  - Game is started while a session is already in progress -> prompt player to confirm restart; display `"A game is already in progress. Start over?"`
+  - Blank player name -> default to `"Player"`
+  - Game is restarted after a previous game or active session -> create a fresh shuffled session and replace the browser session state
+  - Storage credentials are missing or Google Sheets write fails -> gameplay still starts; storage-backed endpoints may return empty data or an error
   - Deck state is corrupted on initialization -> return `"Deck error. Please restart the game."`
 
 ### Functionality 2: Play a Card
 - Input:
-  - The active player takes a "play" action — human clicks a Play button; CPU action is triggered automatically by the engine on its turn
+  - The active player takes a "play" action — human clicks the Play Card button; CPU action is triggered automatically by the frontend calling the backend CPU turn route
 - Output:
-  - The played card is revealed and added to the top of the central pile; the display updates to show the new top card and whose turn it is next
+  - The played card is revealed and added to the top of the central pile; the display updates to show the new top card, pile size, hand sizes, and whose turn it is next
 - Success:
   - The top card of the active player's hand is moved to the central pile and the turn advances to the other player
 - Failure/Edge Cases:
-  - Human attempts to play out of turn -> action is rejected; display `"It is not your turn."`
-  - Active player's hand is empty -> that player loses; display `"You ran out of cards. CPU wins!"` or `"CPU ran out of cards. You win!"`
+  - Human attempts to play out of turn -> action is rejected; display `"Not your turn"` from the API
+  - Active player's hand is empty -> that player loses; display `"You have no cards left. CPU wins!"` or `"CPU has no cards left. You win!"`
+  - CPU plays a Jack -> the Jack is rendered first and the player receives a short window to slap before the CPU slap route can resolve
+  - Storage update fails after the play -> gameplay continues, but the session summary may not update in Google Sheets
 
 ### Functionality 3: Slap the Pile
 - Input:
-  - Human submits a slap action at any time (clicks a Slap button or presses a designated key); CPU independently decides to slap based on its internal reaction timing
+  - Human submits a slap action at any time during active play by clicking the Slap button or pressing Space; CPU independently decides whether to slap through the CPU decision adapter
 - Output:
-  - Valid slap (human wins): display `"You slapped first! You win the pile. (+N cards)"`
-  - Valid slap (CPU wins): display `"CPU slapped first! CPU wins the pile. (+N cards)"`
-  - Invalid slap: slapping player loses 2 cards as a penalty; display `"Invalid slap! [Player] loses 2 cards."`
+  - Valid slap (human wins): display `"✅ Good slap! You won N card(s)!"` with correct singular/plural wording
+  - Valid slap (CPU wins): display `"🤖 CPU slapped the Jack and won N card(s)!"` with correct singular/plural wording
+  - Invalid human slap: human loses 1 card as a penalty; display `"❌ Wrong slap on [card]! You lose a card."`
 - Success:
-  - The top card of the central pile is a Jack (or another qualifying condition such as doubles or sandwich) and the first to slap collects all pile cards shuffled into the bottom of their hand
+  - The top card of the central pile is a Jack and the valid slapper collects all pile cards shuffled into the bottom of their hand
 - Failure/Edge Cases:
-  - Slap on a non-qualifying card -> player loses 2 cards to the bottom of the central pile; if fewer than 2 cards remain, the player loses all cards and the game ends
-  - Human and CPU slap within the same tick -> the action with the earlier timestamp wins; display who won the race
-  - Slap submitted when the central pile is empty -> ignored; display `"Nothing to slap."`
+  - Slap on a non-Jack -> human loses 1 card to the CPU as a penalty
+  - Slap submitted when the central pile is empty -> human loses 1 card as a penalty and receives `"No cards to slap! You lose a card as penalty."`
+  - CPU decision returns an illegal slap on a non-Jack -> backend rule checks prevent the CPU from slapping
+  - Game has already ended -> slap is ignored and the game-over state remains unchanged
 
 ### Functionality 4: Check Win Condition
 - Input:
-  - Triggered automatically by the engine after every card play or successful slap (no direct user action)
+  - Triggered automatically by the engine after every play or slap action (no direct user action)
 - Output:
-  - If the human wins: display `"You win! CPU is out of cards."` and end the session
-  - If the CPU wins: display `"CPU wins! You are out of cards."` and end the session
-  - Otherwise: no visible output; game continues normally
+  - If the human wins: display `"YOU WIN!"`, final card counts, and game-over controls
+  - If the CPU wins: display `"YOU LOSE"`, final card counts, and game-over controls
+  - Otherwise: no game-over overlay; game continues normally
 - Success:
-  - One player holds all 52 cards or the other player's hand reaches 0 -> game-over message is shown and the game ends
+  - One player's hand reaches 0 while the pile is empty, or a player is asked to play with no cards -> game-over message is shown, the session is marked complete, and the result is saved to Google Sheets
 - Failure/Edge Cases:
-  - Both players reach 0 cards simultaneously during penalty resolution -> the player who held cards most recently is declared the winner
-  - Win check fires before the game has started -> condition is skipped silently
+  - Win check fires before the game has started -> condition is skipped or returns `"not_started"` in the interface layer
+  - Result storage fails -> game-over UI still renders, but the Google Sheets `Results` worksheet may not update
+  - Loss result -> saved with player name and `"loss"` status, leaving `cards_in_hand_at_final_slap` blank
+  - Win result -> saved with player name, `"win"` status, and the player's final hand size at the final slap/completion point
