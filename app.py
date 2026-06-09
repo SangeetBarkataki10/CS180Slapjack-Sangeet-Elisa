@@ -38,7 +38,7 @@ def _dispatch_storage_task(fn, *args, **kwargs):
     return None
 
 app = Flask(__name__, template_folder="src/interface")
-app.secret_key = "slapjack-secret-key-change-in-prod"
+app.secret_key = os.environ.get("FLASK_SECRET_KEY", "slapjack-secret-key-change-in-prod")
 
 
 # ── Serialization helpers ────────────────────────────────────────────────────
