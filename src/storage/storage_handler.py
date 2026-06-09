@@ -1,10 +1,9 @@
 """
 Google Sheets storage for Slapjack game results.
-Saves: player_name, result (win/loss), player_cards, cpu_cards, timestamp
+Saves: player_name, result (win/loss), cards_in_hand_at_final_slap
 """
 
 import os
-from datetime import UTC, datetime
 
 try:
     from dotenv import load_dotenv
@@ -27,7 +26,7 @@ SCOPES = [
     "https://www.googleapis.com/auth/spreadsheets",
     "https://www.googleapis.com/auth/drive",
 ]
-HEADERS = ["player_name", "result", "player_final_cards", "cpu_final_cards", "timestamp"]
+HEADERS = ["player_name", "result", "cards_in_hand_at_final_slap"]
 SESSION_HEADERS = ["session_id", "status", "current_turn", "human_size", "cpu_size", "pile_size", "winner_id"]
 
 
@@ -56,6 +55,8 @@ def _get_or_create_worksheet(spreadsheet, title: str, headers: list[str]):
         if existing:
             for index, header in enumerate(headers, start=1):
                 worksheet.update_cell(1, index, header)
+            for index in range(len(headers) + 1, len(existing) + 1):
+                worksheet.update_cell(1, index, "")
         else:
             worksheet.insert_row(headers, 1)
     return worksheet
@@ -96,18 +97,20 @@ def verify_connection() -> dict:
         return {"ok": False, "error": str(e)}
 
 
-def save_game_result(player_name: str, result: str, player_cards: int, cpu_cards: int) -> str:
+def save_game_result(player_name: str, result: str, cards_in_hand_at_final_slap: int | str = "") -> str:
     """
     Save a completed game result.
     result: "win" or "loss"
+    cards_in_hand_at_final_slap: player hand size for wins, blank for losses
     Returns: "success" or "error"
     """
     if not GSPREAD_AVAILABLE:
         return "error"
     try:
         sheet = _get_sheet()
-        timestamp = datetime.now(UTC).strftime("%Y-%m-%d %H:%M:%S UTC")
-        sheet.append_row([player_name, result, player_cards, cpu_cards, timestamp])
+        normalized_result = result.strip().lower()
+        final_slap_cards = cards_in_hand_at_final_slap if normalized_result == "win" else ""
+        sheet.append_row([player_name.strip() or "Player", normalized_result, final_slap_cards])
         return "success"
     except Exception as e:
         print(f"[storage] save_game_result error: {e}")
@@ -120,11 +123,26 @@ def get_results() -> list[dict]:
         return []
     try:
         sheet = _get_sheet()
-        records = sheet.get_all_records()
-        return records
+        rows = sheet.get_all_values()
+        return [_result_row_to_dict(row) for row in rows[1:] if _has_result_data(row)]
     except Exception as e:
         print(f"[storage] get_results error: {e}")
         return []
+
+
+def _has_result_data(row: list) -> bool:
+    """Return True if a sheet row contains any result data."""
+    return any(str(cell).strip() for cell in row[:len(HEADERS)])
+
+
+def _result_row_to_dict(row: list) -> dict:
+    """Convert a result worksheet row into the public result shape."""
+    values = list(row) + [""] * len(HEADERS)
+    return {
+        "player_name": str(values[0]).strip() or "Unknown",
+        "result": str(values[1]).strip().lower(),
+        "cards_in_hand_at_final_slap": values[2],
+    }
 
 
 def get_leaderboard(limit: int = 10) -> list[dict]:
@@ -134,7 +152,8 @@ def get_leaderboard(limit: int = 10) -> list[dict]:
     games: dict[str, int] = {}
     for r in records:
         name = r.get("player_name", "Unknown")
-        wins[name] = wins.get(name, 0) + (1 if r.get("result") == "win" else 0)
+        result = str(r.get("result", "")).strip().lower()
+        wins[name] = wins.get(name, 0) + (1 if result == "win" else 0)
         games[name] = games.get(name, 0) + 1
 
     board = [

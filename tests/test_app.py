@@ -151,6 +151,7 @@ def test_cpu_turn_plays_and_can_save_finished_result(monkeypatch):
     assert response.get_json()["status"] == "player_won"
     assert saved[0]["player_name"] == "Alex"
     assert saved[0]["result"] == "win"
+    assert saved[0]["cards_in_hand_at_final_slap"] > 0
     assert completed[0]["winner_id"] == "human"
 
 
@@ -330,6 +331,7 @@ def test_cpu_slap_route_saves_finished_result(monkeypatch):
     assert response.status_code == 200
     assert response.get_json()["status"] == "cpu_won"
     assert saved[0]["result"] == "loss"
+    assert saved[0]["cards_in_hand_at_final_slap"] == ""
     assert completed[0]["winner_id"] == "cpu"
 
 

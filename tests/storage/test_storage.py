@@ -26,6 +26,7 @@ class _ResultSheet:
         """Create a configurable result worksheet."""
         self.headers = headers if headers is not None else handler.HEADERS[:]
         self.records = records if records is not None else []
+        self.rows = [[record.get(header, "") for header in self.headers] for record in self.records]
         self.raise_on = set(raise_on or [])
         self.inserted_rows = []
         self.appended_rows = []
@@ -40,7 +41,7 @@ class _ResultSheet:
         """Return headers plus one row per configured record."""
         if "get_all_values" in self.raise_on:
             raise RuntimeError("value read failed")
-        return [self.headers] + [[record.get(header, "") for header in self.headers] for record in self.records]
+        return [self.headers] + self.rows
 
     def insert_row(self, row: list, index: int) -> None:
         """Record inserted header rows."""
@@ -63,6 +64,7 @@ class _ResultSheet:
         if "append_row" in self.raise_on:
             raise RuntimeError("append failed")
         self.appended_rows.append(row)
+        self.rows.append(list(row))
 
     def get_all_records(self) -> list[dict]:
         """Return configured result records."""
@@ -141,13 +143,13 @@ class TestResultStorage:
 
     def test_get_or_create_worksheet_repairs_headers(self):
         """Worksheet setup updates incorrect headers."""
-        sheet = _ResultSheet(headers=["wrong"])
+        sheet = _ResultSheet(headers=["wrong", "old_player_cards", "old_cpu_cards", "old_timestamp"])
         spreadsheet = type("Spreadsheet", (), {"worksheet": lambda self, title: sheet})()
 
         result = handler._get_or_create_worksheet(spreadsheet, "Results", handler.HEADERS)
 
         assert result is sheet
-        assert sheet.headers == handler.HEADERS
+        assert sheet.headers == handler.HEADERS + [""]
 
     def test_verify_connection_unavailable(self, monkeypatch):
         """Missing gspread dependency returns an unavailable status."""
@@ -188,7 +190,7 @@ class TestResultStorage:
         """Missing gspread dependency prevents result writes."""
         monkeypatch.setattr(handler, "GSPREAD_AVAILABLE", False)
 
-        assert save_game_result("Alex", "win", 52, 0) == "error"
+        assert save_game_result("Alex", "win", 52) == "error"
 
     def test_save_game_result_appends(self, monkeypatch):
         """Result writes append a result row."""
@@ -196,11 +198,21 @@ class TestResultStorage:
         monkeypatch.setattr(handler, "GSPREAD_AVAILABLE", True)
         monkeypatch.setattr(handler, "_get_sheet", lambda: sheet)
 
-        result = save_game_result("Alex", "win", 52, 0)
+        result = save_game_result("Alex", "win", 52)
 
         assert result == "success"
-        assert sheet.appended_rows[0][:4] == ["Alex", "win", 52, 0]
-        assert sheet.appended_rows[0][4].endswith("UTC")
+        assert sheet.appended_rows[0] == ["Alex", "win", 52]
+
+    def test_save_game_result_loss_leaves_final_slap_cards_blank(self, monkeypatch):
+        """Loss result rows leave cards_in_hand_at_final_slap blank."""
+        sheet = _ResultSheet()
+        monkeypatch.setattr(handler, "GSPREAD_AVAILABLE", True)
+        monkeypatch.setattr(handler, "_get_sheet", lambda: sheet)
+
+        result = save_game_result("Alex", "loss", 12)
+
+        assert result == "success"
+        assert sheet.appended_rows[0] == ["Alex", "loss", ""]
 
     def test_save_game_result_error(self, monkeypatch):
         """Append failures return error."""
@@ -208,7 +220,7 @@ class TestResultStorage:
         monkeypatch.setattr(handler, "GSPREAD_AVAILABLE", True)
         monkeypatch.setattr(handler, "_get_sheet", lambda: sheet)
 
-        assert save_game_result("Alex", "loss", 0, 52) == "error"
+        assert save_game_result("Alex", "loss", "") == "error"
 
     def test_get_results_unavailable(self, monkeypatch):
         """Missing gspread dependency returns no results."""
@@ -218,7 +230,7 @@ class TestResultStorage:
 
     def test_get_results_success(self, monkeypatch):
         """Result records are returned from the sheet."""
-        records = [{"player_name": "Alex", "result": "win"}]
+        records = [{"player_name": "Alex", "result": "win", "cards_in_hand_at_final_slap": 52}]
         monkeypatch.setattr(handler, "GSPREAD_AVAILABLE", True)
         monkeypatch.setattr(handler, "_get_sheet", lambda: _ResultSheet(records=records))
 
@@ -227,9 +239,25 @@ class TestResultStorage:
     def test_get_results_error(self, monkeypatch):
         """Record read failures return an empty list."""
         monkeypatch.setattr(handler, "GSPREAD_AVAILABLE", True)
-        monkeypatch.setattr(handler, "_get_sheet", lambda: _ResultSheet(raise_on={"get_all_records"}))
+        monkeypatch.setattr(handler, "_get_sheet", lambda: _ResultSheet(raise_on={"get_all_values"}))
 
         assert get_results() == []
+
+    def test_get_results_ignores_stale_extra_columns(self, monkeypatch):
+        """Result reads use only the current three-column result schema."""
+        sheet = _ResultSheet(headers=handler.HEADERS + [""], records=[])
+        sheet.rows = [
+            ["Alex", "win", 52, "old-extra"],
+            ["Blair", "loss", "", "old-extra"],
+            ["", "", "", ""],
+        ]
+        monkeypatch.setattr(handler, "GSPREAD_AVAILABLE", True)
+        monkeypatch.setattr(handler, "_get_sheet", lambda: sheet)
+
+        assert get_results() == [
+            {"player_name": "Alex", "result": "win", "cards_in_hand_at_final_slap": 52},
+            {"player_name": "Blair", "result": "loss", "cards_in_hand_at_final_slap": ""},
+        ]
 
     def test_get_sessions_success(self, monkeypatch):
         """Session rows are returned from the sessions worksheet."""

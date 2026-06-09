@@ -188,8 +188,7 @@ def _save_result(state: GameState):
     save_game_result(
         player_name=player_name,
         result=result,
-        player_cards=len(state.player_hand),
-        cpu_cards=len(state.cpu_hand),
+        cards_in_hand_at_final_slap=len(state.player_hand) if result == "win" else "",
     )
     winner_id = "human" if state.status == "player_won" else "cpu"
     mark_game_complete(

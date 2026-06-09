@@ -495,8 +495,16 @@
       font-size: 2rem;
       color: var(--gold);
       letter-spacing: 0.2em;
-      margin-bottom: 1.5rem;
+      margin-bottom: 1rem;
       text-align: center;
+    }
+
+    .lb-section-title {
+      font-size: 0.62rem;
+      letter-spacing: 0.25em;
+      text-transform: uppercase;
+      color: var(--gold-dim);
+      margin: 1rem 0 0.4rem;
     }
 
     .lb-table { width: 100%; border-collapse: collapse; }
@@ -968,26 +976,68 @@
   // ── Leaderboard ──────────────────────────────────────
   async function showLeaderboard() {
     document.getElementById('lb-overlay').style.display = 'flex';
-    const data = await api('/api/leaderboard');
     const content = document.getElementById('lb-content');
+    content.innerHTML = '<div class="lb-empty">Loading saved games...</div>';
 
-    if (!data || data.length === 0) {
+    let leaderboard = [];
+    let results = [];
+    try {
+      [leaderboard, results] = await Promise.all([
+        api('/api/leaderboard'),
+        api('/api/results')
+      ]);
+    } catch (err) {
+      content.innerHTML = `<div class="lb-empty">${escapeHtml(err.message || 'Could not load saved games.')}</div>`;
+      return;
+    }
+
+    if ((!leaderboard || leaderboard.length === 0) && (!results || results.length === 0)) {
       content.innerHTML = '<div class="lb-empty">No games recorded yet.</div>';
       return;
     }
 
-    let html = `<table class="lb-table">
-      <thead><tr><th>#</th><th>Player</th><th>Games</th><th>Wins</th></tr></thead><tbody>`;
-    data.forEach((row, i) => {
-      html += `<tr>
-        <td style="color:var(--text-dim)">${i + 1}</td>
-        <td>${row.player_name}</td>
-        <td style="color:var(--text-dim)">${row.games}</td>
-        <td>${row.wins}</td>
-      </tr>`;
-    });
-    html += '</tbody></table>';
+    let html = '';
+    if (leaderboard && leaderboard.length > 0) {
+      html += `<div class="lb-section-title">Leaderboard</div>
+        <table class="lb-table">
+        <thead><tr><th>#</th><th>Player</th><th>Games</th><th>Wins</th></tr></thead><tbody>`;
+      leaderboard.forEach((row, i) => {
+        html += `<tr>
+          <td style="color:var(--text-dim)">${i + 1}</td>
+          <td>${escapeHtml(row.player_name)}</td>
+          <td style="color:var(--text-dim)">${row.games}</td>
+          <td>${row.wins}</td>
+        </tr>`;
+      });
+      html += '</tbody></table>';
+    }
+
+    if (results && results.length > 0) {
+      html += `<div class="lb-section-title">Saved Results</div>
+        <table class="lb-table">
+        <thead><tr><th>Player</th><th>Result</th><th>Final Slap Cards</th></tr></thead><tbody>`;
+      results.slice().reverse().slice(0, 10).forEach(row => {
+        const finalCards = row.cards_in_hand_at_final_slap === '' || row.cards_in_hand_at_final_slap == null
+          ? '—'
+          : row.cards_in_hand_at_final_slap;
+        html += `<tr>
+          <td>${escapeHtml(row.player_name)}</td>
+          <td style="color:${row.result === 'win' ? 'var(--gold)' : 'var(--text-dim)'}">${escapeHtml(row.result || 'unknown')}</td>
+          <td>${escapeHtml(finalCards)}</td>
+        </tr>`;
+      });
+      html += '</tbody></table>';
+    }
     content.innerHTML = html;
+  }
+
+  function escapeHtml(value) {
+    return String(value)
+      .replaceAll('&', '&amp;')
+      .replaceAll('<', '&lt;')
+      .replaceAll('>', '&gt;')
+      .replaceAll('"', '&quot;')
+      .replaceAll("'", '&#039;');
   }
 
   function closeLb() {

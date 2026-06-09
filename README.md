@@ -121,7 +121,7 @@ Expected output shape with valid credentials. `row_count` depends on how many sa
   "sheet_name": "slapjack-leaderboard",
   "results_worksheet": "Results",
   "sessions_worksheet": "Sessions",
-  "headers": ["player_name", "result", "player_final_cards", "cpu_final_cards", "timestamp"],
+  "headers": ["player_name", "result", "cards_in_hand_at_final_slap"],
   "session_headers": ["session_id", "status", "current_turn", "human_size", "cpu_size", "pile_size", "winner_id"],
   "row_count": 0,
   "session_count": 0
