@@ -28,6 +28,8 @@ This app is a single-player Slapjack card game built with Flask and deployed via
 
 ## Demo Video
 
+Click here: https://drive.google.com/file/d/1yCEoXf-oj1Q-NBERr5BW-UcFWaNtccN-/view?usp=sharing
+
 ## Demo Presentation
 
 [Slapjack by Sangeet Barkataki, Elisa D'sa](https://docs.google.com/presentation/d/1R4WpxJsOxqtQiFGDGQrAOERjOMoG7C3sK57Nfod6RDc/edit?usp=sharing)
